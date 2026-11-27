@@ -36,7 +36,7 @@ jobs:
           old = "PositionedSoundInstance.master(event, pitch, volume)"
           if old not in s:
               raise SystemExit(f"Expected source fragment not found: {old}")
-          p.write_text(s.replace(old, "PositionedSoundInstance.master(event, pitch)"))
+          p.write_text(s.replace(old, "PositionedSoundInstance.ui(event, pitch, volume)"))
           PY
 
       - uses: actions/setup-java@v4
