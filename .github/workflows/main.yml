@@ -13,12 +13,31 @@ jobs:
       - name: Extract source zip
         run: unzip -q ZOYY-NEBULA-v2.zip
 
-      - name: Upload extracted source for repair
-        uses: actions/upload-artifact@v4
-        with:
-          name: zoyy-source-inspection
-          path: zoyy-nebula/
-          retention-days: 1
+      - name: Patch Minecraft 1.21.11 API changes
+        working-directory: zoyy-nebula
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("src/main/java/zoyynebula/optimization/VanillaSettings.java")
+          s = p.read_text()
+          replacements = {
+              "import net.minecraft.client.option.ParticlesMode;": "import net.minecraft.particle.ParticlesMode;",
+              "o().getGraphicsMode().getValue().name()": "o().getPreset().getValue().name()",
+              "o().getGraphicsMode().setValue(GraphicsMode.valueOf(GRAPHICS[i].toUpperCase()))": "o().applyGraphicsMode(GraphicsMode.valueOf(GRAPHICS[i].toUpperCase()))",
+              "o().getGraphicsMode().setValue(GraphicsMode.valueOf(s.graphics))": "o().applyGraphicsMode(GraphicsMode.valueOf(s.graphics))",
+          }
+          for old, new in replacements.items():
+              if old not in s:
+                  raise SystemExit(f"Expected source fragment not found: {old}")
+              s = s.replace(old, new)
+          p.write_text(s)
+          p = Path("src/main/java/zoyynebula/audio/UISoundManager.java")
+          s = p.read_text()
+          old = "PositionedSoundInstance.master(event, pitch, volume)"
+          if old not in s:
+              raise SystemExit(f"Expected source fragment not found: {old}")
+          p.write_text(s.replace(old, "PositionedSoundInstance.master(event, pitch)"))
+          PY
 
       - uses: actions/setup-java@v4
         with:
