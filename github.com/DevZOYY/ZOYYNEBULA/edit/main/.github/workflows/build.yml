@@ -1,0 +1,38 @@
+name: Build ZOYY NEBULA
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract source zip
+        run: unzip -q ZOYY-NEBULA-v2.zip
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Resolve real Fabric versions for Minecraft 1.21.11
+        working-directory: zoyy-nebula
+        run: python3 tools/resolve_versions.py 1.21.11
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+
+      - name: Build
+        working-directory: zoyy-nebula
+        run: gradle build --stacktrace
+
+      - name: Upload JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZOYY-NEBULA-CLIENT
+          path: zoyy-nebula/build/libs/ZOYY-NEBULA-CLIENT.jar
+          if-no-files-found: error     
