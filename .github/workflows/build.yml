@@ -81,18 +81,17 @@ jobs:
           if [ -f "$FILE" ]; then
             python3 - "$FILE" <<'PY'
           from pathlib import Path
-          import re, sys
+          import sys
           p = Path(sys.argv[1])
           s = p.read_text()
-          s2 = re.sub(r"\\s*\\|\\|\\s*t\\s*==\\s*ParticleTypes\\.AMBIENT_ENTITY_EFFECT", "", s)
-          if s2 != s:
-              p.write_text(s2)
-              print("Removed unavailable AMBIENT_ENTITY_EFFECT checks; ENTITY_EFFECT check remains.")
+          old = "ParticleTypes.AMBIENT_ENTITY_EFFECT"
+          count = s.count(old)
+          if count:
+              p.write_text(s.replace(old, "ParticleTypes.ENTITY_EFFECT"))
+              print(f"Replaced {count} unavailable ambient particle reference(s).")
           else:
-              print("No AMBIENT_ENTITY_EFFECT reference found; unchanged.")
+              print("No unavailable ambient particle references found.")
           PY
-          else
-            echo "ParticleGate.java not found; skipping compatibility patch."
           fi
 
       - uses: actions/setup-java@v4
