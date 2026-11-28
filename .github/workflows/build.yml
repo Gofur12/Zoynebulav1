@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Extract source zip
-        run: unzip -oq zoyy-nebula-projek-byimzzxnoirxbr.zip
+        run: unzip -oq ZOYY-NEBULA-SOURCES.zip
         
       - name: Detect extracted source directory
         shell: bash
