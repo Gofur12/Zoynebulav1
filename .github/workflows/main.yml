@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Extract source zip
-        run: unzip -q ZOYY-NEBULA-v2.zip
+        run: unzip -q ZOYY-NEBULA-PREMIUM-SOURCE-v14.zip
 
       - name: Patch Minecraft 1.21.11 API changes
         working-directory: zoyy-nebula
