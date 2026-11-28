@@ -1,6 +1,7 @@
 package zoyynebula.gui.widget;
 
 import net.minecraft.client.font.TextRenderer;
+import net.minecraft.client.input.CharInput;
 import net.minecraft.client.gui.DrawContext;
 import zoyynebula.gui.Draw;
 import zoyynebula.gui.Theme;
@@ -41,16 +42,23 @@ public final class LicenseKeyInput extends NebulaWidget {
             if (value.length() > 0) value.deleteCharAt(value.length() - 1);
             return true;
         }
-        if (key == 32) return true;
-        char c = keyToChar(key);
-        if (c != 0 && value.length() < 23) {
-            value.append(c);
-            return true;
-        }
         return false;
     }
 
-    private static char keyToChar(int key) {
+    @Override
+    public boolean charTyped(CharInput input) {
+        if (!focused || !input.isValidChar() || value.length() >= 23) return false;
+        String typed = input.asString().toUpperCase(java.util.Locale.ROOT);
+        for (int i = 0; i < typed.length(); i++) {
+            char c = typed.charAt(i);
+            if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-') {
+                value.append(c);
+                if (value.length() >= 23) break;
+            }
+        }
+        return true;
+    }
+}    private static char keyToChar(int key) {
         if (key >= 65 && key <= 90) return (char) key;
         if (key >= 48 && key <= 57) return (char) key;
         if (key == 45) return '-';
