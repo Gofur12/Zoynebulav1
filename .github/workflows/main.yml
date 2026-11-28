@@ -64,7 +64,9 @@ jobs:
           java-version: 25
 
       - name: Resolve real Fabric versions for Minecraft 1.21.11
-        run: python3 "$SOURCE_DIR/tools/resolve_versions.py" 1.21.11
+        run: |
+          cd "$SOURCE_DIR"
+          python3 tools/resolve_versions.py 1.21.11
 
       - uses: gradle/actions/setup-gradle@v4
         with:
