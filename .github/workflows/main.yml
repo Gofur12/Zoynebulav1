@@ -13,9 +13,28 @@ jobs:
       - name: Extract source zip
         run: unzip -q ZOYY-NEBULA-PREMIUM-SOURCE-v14.zip
 
-      - name: Patch Minecraft 1.21.11 API changes
-        working-directory: zoyy-nebula
+      - name: Detect extracted source directory
+        shell: bash
         run: |
+          SOURCE_DIR="$(python3 - <<'PY'
+          from pathlib import Path
+
+          matches = list(Path(".").rglob("src/main/java/zoyynebula/optimization/VanillaSettings.java"))
+          if len(matches) != 1:
+              raise SystemExit(f"Expected exactly one VanillaSettings.java, found {len(matches)}")
+          root = matches[0].parents[5]
+          if not (root / "tools/resolve_versions.py").is_file():
+              raise SystemExit(f"Source root found at {root}, but tools/resolve_versions.py is missing")
+          print(root.as_posix())
+          PY
+          )"
+          echo "Detected source directory: $SOURCE_DIR"
+          echo "SOURCE_DIR=$SOURCE_DIR" >> "$GITHUB_ENV"
+
+      - name: Patch Minecraft 1.21.11 API changes
+        shell: bash
+        run: |
+          cd "$SOURCE_DIR"
           python3 - <<'PY'
           from pathlib import Path
           p = Path("src/main/java/zoyynebula/optimization/VanillaSettings.java")
@@ -45,20 +64,18 @@ jobs:
           java-version: 25
 
       - name: Resolve real Fabric versions for Minecraft 1.21.11
-        working-directory: zoyy-nebula
-        run: python3 tools/resolve_versions.py 1.21.11
+        run: python3 "$SOURCE_DIR/tools/resolve_versions.py" 1.21.11
 
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.8.0"
 
       - name: Build
-        working-directory: zoyy-nebula
-        run: gradle build --stacktrace
+        run: gradle -p "$SOURCE_DIR" build --stacktrace
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
           name: ZOYY-NEBULA-CLIENT
-          path: zoyy-nebula/build/libs/ZOYY-NEBULA-CLIENT.jar
+          path: ${{ env.SOURCE_DIR }}/build/libs/ZOYY-NEBULA-CLIENT.jar
           if-no-files-found: error
