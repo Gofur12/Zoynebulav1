@@ -5,6 +5,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.input.KeyInput;
+import net.minecraft.client.input.CharInput;
 import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 import zoyynebula.ZoyyNebulaClient;
@@ -287,6 +288,12 @@ public final class MainClientScreen extends Screen implements PageHost {
         }
         if (page().keyPressed(key)) return true;
         return super.keyPressed(input);
+    }
+
+    @Override
+    public boolean charTyped(CharInput input) {
+        if (page().charTyped(input)) return true;
+        return super.charTyped(input);
     }
 
     @Override
