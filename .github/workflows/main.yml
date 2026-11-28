@@ -20,31 +20,22 @@ jobs:
           from pathlib import Path
           import os
 
+          # Select the extracted Gradle project from its own build files,
+          # not from a Java class name that may differ between source versions.
           candidates = []
-          for marker in Path(".").rglob("VanillaSettings.java"):
-              if marker.as_posix().endswith("src/main/java/zoyynebula/optimization/VanillaSettings.java"):
-                  candidates.append(marker.parents[5])
+          for props in Path(".").rglob("gradle.properties"):
+              root = props.parent
+              if (root / "build.gradle").is_file() or (root / "build.gradle.kts").is_file():
+                  if (root / "src/main").is_dir():
+                      candidates.append(root)
 
-          if len(candidates) == 1:
-              source = candidates[0]
-          elif Path("zoyy_v7/tools/resolve_versions.py").is_file():
-              source = Path("zoyy_v7")
-          else:
-              print("Could not identify source root. Extracted project files:")
-              for p in Path(".").glob("*"):
-                  print(f"ROOT: {p}")
-              for p in Path(".").rglob("gradle.properties"):
-                  if ".gradle" not in p.parts:
-                      print(f"GRADLE_PROPERTIES: {p}")
-              for p in Path(".").rglob("resolve_versions.py"):
-                  print(f"RESOLVER: {p}")
-              raise SystemExit("No valid source root found")
-
-          if not (source / "tools/resolve_versions.py").is_file():
-              raise SystemExit(f"Resolver missing from source root: {source}")
+          if len(candidates) != 1:
+              raise SystemExit("Expected one extracted Gradle project; found: " +
+                               ", ".join(p.as_posix() for p in candidates))
+          source = candidates[0]
           print(f"Detected source directory: {source.as_posix()}")
           with open(os.environ["GITHUB_ENV"], "a") as env:
-              env.write(f"SOURCE_DIR={source.as_posix()}\\n")
+              env.write(f"SOURCE_DIR={source.as_posix()}\n")
           PY
 
       - name: Apply Premium key input fix from extracted source tree
@@ -167,7 +158,11 @@ jobs:
       - name: Resolve real Fabric versions for Minecraft 1.21.11
         run: |
           cd "$SOURCE_DIR"
-          python3 tools/resolve_versions.py 1.21.11
+          if [ -f tools/resolve_versions.py ]; then
+            python3 tools/resolve_versions.py 1.21.11
+          else
+            echo "No version resolver in this source archive; using its declared Gradle dependencies."
+          fi
 
       - uses: gradle/actions/setup-gradle@v4
         with:
