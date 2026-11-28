@@ -148,7 +148,7 @@ jobs:
           s = p.read_text()
           # Handle Groovy and Kotlin plugin DSL forms, with or without parentheses.
           pattern = r"""(?m)(id\s*\(?\s*['"]fabric-loom['"]\s*\)?\s*version\s*['"])1\.14(['"])"""
-          updated, count = re.subn(pattern, r"\g<1>1.14.10\2", s, count=1)
+          updated, count = re.subn(pattern, r"\g<1>1.10.5\2", s, count=1)
           if count == 0:
               print("Build file preview:")
               print("\n".join(s.splitlines()[:12]))
@@ -157,7 +157,7 @@ jobs:
               print("No invalid Loom 1.14 declaration found; no change needed.")
           else:
               p.write_text(updated)
-              print("Updated Fabric Loom to 1.14.10.")
+              print("Updated Fabric Loom to 1.10.5.")
           PY
           echo "Loom declaration after patch:"
           grep -n -A2 -B1 "fabric-loom" "$FILE" || true
@@ -172,9 +172,9 @@ jobs:
             exit 1
           fi
           if grep -qE '^loom_version=' "$FILE"; then
-            sed -i -E 's/^loom_version=.*/loom_version=1.14.10/' "$FILE"
+            sed -i -E 's/^loom_version=.*/loom_version=1.10.5/' "$FILE"
           else
-            echo 'loom_version=1.14.10' >> "$FILE"
+            echo 'loom_version=1.10.5' >> "$FILE"
           fi
           grep -n '^loom_version=' "$FILE"
 
