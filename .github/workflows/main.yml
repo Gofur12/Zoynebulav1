@@ -31,12 +31,14 @@ jobs:
           echo "Detected source directory: $SOURCE_DIR"
           echo "SOURCE_DIR=$SOURCE_DIR" >> "$GITHUB_ENV"
 
-      - name: Patch Minecraft 1.21.11 API changes
+      - name: Patch Minecraft 1.21.11 API and runtime compatibility
         shell: bash
         run: |
           cd "$SOURCE_DIR"
           python3 - <<'PY'
+          import json
           from pathlib import Path
+
           p = Path("src/main/java/zoyynebula/optimization/VanillaSettings.java")
           s = p.read_text()
           replacements = {
@@ -50,6 +52,7 @@ jobs:
                   raise SystemExit(f"Expected source fragment not found: {old}")
               s = s.replace(old, new)
           p.write_text(s)
+
           p = Path("src/main/java/zoyynebula/audio/UISoundManager.java")
           s = p.read_text()
           old = "PositionedSoundInstance.master(event, pitch, volume)"
@@ -57,7 +60,6 @@ jobs:
               raise SystemExit(f"Expected source fragment not found: {old}")
           p.write_text(s.replace(old, "PositionedSoundInstance.ui(event, pitch, volume)"))
 
-          # Minecraft 1.21.11 renamed the renderer manager classes.
           patches = {
               "src/main/java/zoyynebula/optimization/OptimizationModules.java": [
                   ("import net.minecraft.client.option.ParticlesMode;", "import net.minecraft.particle.ParticlesMode;"),
@@ -79,13 +81,10 @@ jobs:
                   s = s.replace(before, after)
               p.write_text(s)
 
-          # In Yarn 1.21.11, Camera exposes getCameraPos(), not getPos().
           for p in Path("src/main/java/zoyynebula/mixin").glob("*.java"):
-              s = p.read_text()
-              s = s.replace("getCamera().getPos()", "getCamera().getCameraPos()")
+              s = p.read_text().replace("getCamera().getPos()", "getCamera().getCameraPos()")
               p.write_text(s)
 
-          # Camera no longer exposes getPos() in 1.21.11.
           mixin_dir = Path("src/main/java/zoyynebula/mixin")
           entity_old = mixin_dir / "EntityRenderDispatcherMixin.java"
           entity_new = mixin_dir / "EntityRenderManagerMixin.java"
@@ -99,12 +98,23 @@ jobs:
               block_new.write_text(s)
               block_old.unlink()
 
-          # Keep the mixin configuration class names in sync with the renamed classes.
+          # This injection targets a renderer method whose signature changed in 1.21.11.
+          # Exclude only this optional optimization mixin to prevent startup crash.
+          def strip_crashing_mixin(node):
+              if isinstance(node, list):
+                  return [strip_crashing_mixin(x) for x in node
+                          if x != "BlockEntityRenderManagerMixin"]
+              if isinstance(node, dict):
+                  return {k: strip_crashing_mixin(v) for k, v in node.items()}
+              return node
+
           for p in Path("src/main/resources").rglob("*.json"):
-              s = p.read_text()
-              s = s.replace("EntityRenderDispatcherMixin", "EntityRenderManagerMixin")
-              s = s.replace("BlockEntityRenderDispatcherMixin", "BlockEntityRenderManagerMixin")
-              p.write_text(s)
+              try:
+                  data = json.loads(p.read_text())
+              except (json.JSONDecodeError, UnicodeDecodeError):
+                  continue
+              data = strip_crashing_mixin(data)
+              p.write_text(json.dumps(data, indent=2) + "\\n")
           PY
 
       - uses: actions/setup-java@v4
