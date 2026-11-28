@@ -1,0 +1,131 @@
+name: ZOYY NEBULA - Clean Build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract source zip
+        run: unzip -oq ZOYY-NEBULA-SOURCES.zip
+        
+      - name: Detect extracted source directory
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+
+          # Select the extracted Gradle project from its own build files,
+          # not from a Java class name that may differ between source versions.
+          candidates = []
+          for props in Path(".").rglob("gradle.properties"):
+              root = props.parent
+              if (root / "build.gradle").is_file() or (root / "build.gradle.kts").is_file():
+                  if (root / "src/main").is_dir():
+                      candidates.append(root)
+
+          if len(candidates) != 1:
+              raise SystemExit("Expected one extracted Gradle project; found: " +
+                               ", ".join(p.as_posix() for p in candidates))
+          source = candidates[0]
+          print(f"Detected source directory: {source.as_posix()}")
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              env.write(f"SOURCE_DIR={source.as_posix()}\n")
+          PY
+
+      - name: Apply Premium key input fix when patch source exists
+        shell: bash
+        run: |
+          set -euo pipefail
+          OVERLAY="zoyy_v7/src/main/java"
+          if [ ! -d "$OVERLAY" ]; then
+            echo "No separate Premium overlay directory; building source ZIP as provided."
+            exit 0
+          fi
+          TARGET="$SOURCE_DIR/src/main/java"
+          if [ "$(realpath "$OVERLAY")" = "$(realpath "$TARGET")" ]; then
+            echo "Premium sources are already in the extracted project; skipping self-copy."
+            exit 0
+          fi
+          for file in \
+            zoyynebula/gui/widget/NebulaWidget.java \
+            zoyynebula/gui/widget/LicenseKeyInput.java \
+            zoyynebula/gui/NebulaPage.java \
+            zoyynebula/gui/MainClientScreen.java; do
+            if [ -f "$OVERLAY/$file" ]; then
+              mkdir -p "$TARGET/$(dirname "$file")"
+              cp "$OVERLAY/$file" "$TARGET/$file"
+              echo "Applied: $file"
+            else
+              echo "Patch file not present, keeping ZIP version: $file"
+            fi
+          done
+
+      - name: Patch Minecraft particle type name
+        shell: bash
+        run: |
+          set -euo pipefail
+          FILE="$SOURCE_DIR/src/main/java/id/zoyy/nebula/cosmetic/CosmeticTrails.java"
+          if [ -f "$FILE" ]; then
+            sed -i 's/DefaultParticleType/SimpleParticleType/g' "$FILE"
+            echo "Updated particle type in CosmeticTrails.java"
+          else
+            echo "CosmeticTrails.java not found; no particle patch needed."
+          fi
+
+      - name: Patch removed ambient potion particle constant
+        shell: bash
+        run: |
+          set -euo pipefail
+          FILE="$SOURCE_DIR/src/main/java/id/zoyy/nebula/core/ParticleGate.java"
+          if [ -f "$FILE" ]; then
+            python3 - "$FILE" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          old = "ParticleTypes.AMBIENT_ENTITY_EFFECT"
+          count = s.count(old)
+          if count:
+              p.write_text(s.replace(old, "ParticleTypes.ENTITY_EFFECT"))
+              print(f"Replaced {count} unavailable ambient particle reference(s).")
+          else:
+              print("No unavailable ambient particle references found.")
+          PY
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Resolve real Fabric versions for Minecraft 1.21.11
+        run: |
+          cd "$SOURCE_DIR"
+          if [ -f tools/resolve_versions.py ]; then
+            python3 tools/resolve_versions.py 1.21.11
+          else
+            echo "No version resolver in this source archive; using its declared Gradle dependencies."
+          fi
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.8.0"
+
+      - name: Build
+        run: gradle -p "$SOURCE_DIR" build --stacktrace
+
+      - name: Upload JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZOYY-NEBULA-CLIENT
+          path: |
+            ${{ env.SOURCE_DIR }}/build/libs/*.jar
+            !${{ env.SOURCE_DIR }}/build/libs/*-sources.jar
+            !${{ env.SOURCE_DIR }}/build/libs/*-dev.jar
+          if-no-files-found: error
