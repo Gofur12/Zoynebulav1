@@ -31,6 +31,32 @@ jobs:
           echo "Detected source directory: $SOURCE_DIR"
           echo "SOURCE_DIR=$SOURCE_DIR" >> "$GITHUB_ENV"
 
+      - name: Apply Premium key input fix from extracted source tree
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, shutil
+
+          source = Path(os.environ["SOURCE_DIR"]).resolve()
+          overlay = Path("zoyy_v7/src/main/java").resolve()
+          files = [
+              "zoyynebula/gui/widget/NebulaWidget.java",
+              "zoyynebula/gui/widget/LicenseKeyInput.java",
+              "zoyynebula/gui/NebulaPage.java",
+              "zoyynebula/gui/MainClientScreen.java",
+          ]
+          for relative in files:
+              src = overlay / relative
+              dst = source / "src/main/java" / relative
+              if not src.is_file():
+                  raise SystemExit(f"Missing patched source: {src}")
+              dst.parent.mkdir(parents=True, exist_ok=True)
+              if src != dst:
+                  shutil.copy2(src, dst)
+              print(f"Applied: {relative}")
+          PY
+
       - name: Patch Minecraft 1.21.11 API and runtime compatibility
         shell: bash
         run: |
