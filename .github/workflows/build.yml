@@ -125,8 +125,8 @@ jobs:
           p = Path(sys.argv[1])
           s = p.read_text()
           updated, count = re.subn(
-              r"""(id\\s*['"]fabric-loom['"]\\s*version\\s*['"])1\\.14(['"])""",
-              r"\\g<1>1.14.10\\2", s, count=1
+              r"""(id\s*['"]fabric-loom['"]\s*version\s*['"])1\.14(['"])""",
+              r"\g<1>1.14.10\2", s, count=1
           )
           if count:
               p.write_text(updated)
