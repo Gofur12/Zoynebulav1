@@ -104,14 +104,12 @@ jobs:
           distribution: temurin
           java-version: 25
 
-      - name: Resolve real Fabric versions for Minecraft 1.21.11
+      - name: Preserve Minecraft and Fabric versions declared by source archive
         run: |
           cd "$SOURCE_DIR"
-          if [ -f tools/resolve_versions.py ]; then
-            python3 tools/resolve_versions.py 1.21.11
-          else
-            echo "No version resolver in this source archive; using its declared Gradle dependencies."
-          fi
+          echo "Using versions declared by the source project (no forced Minecraft 1.21.11 override)."
+          grep -nE '^(minecraft_version|yarn_mappings|loader_version|fabric_version|loom_version)=' gradle.properties || true
+          grep -nE 'minecraft|yarn|loader|fabric-api' build.gradle | head -30 || true
 
       - name: Fix invalid Fabric Loom version in source archive
         shell: bash
