@@ -73,6 +73,28 @@ jobs:
             echo "CosmeticTrails.java not found; no particle patch needed."
           fi
 
+      - name: Patch removed ambient potion particle constant
+        shell: bash
+        run: |
+          set -euo pipefail
+          FILE="$SOURCE_DIR/src/main/java/id/zoyy/nebula/core/ParticleGate.java"
+          if [ -f "$FILE" ]; then
+            python3 - "$FILE" <<'PY'
+          from pathlib import Path
+          import re, sys
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          s2 = re.sub(r"\\s*\\|\\|\\s*t\\s*==\\s*ParticleTypes\\.AMBIENT_ENTITY_EFFECT", "", s)
+          if s2 != s:
+              p.write_text(s2)
+              print("Removed unavailable AMBIENT_ENTITY_EFFECT checks; ENTITY_EFFECT check remains.")
+          else:
+              print("No AMBIENT_ENTITY_EFFECT reference found; unchanged.")
+          PY
+          else
+            echo "ParticleGate.java not found; skipping compatibility patch."
+          fi
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
