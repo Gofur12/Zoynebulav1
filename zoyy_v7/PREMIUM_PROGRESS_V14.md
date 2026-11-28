@@ -26,3 +26,6 @@ This archive retains project version **v14**. It consolidates the current Premiu
 - Static verifier and numerical fog regression tests are included.
 - This environment has Java 21 but no Gradle executable or Gradle wrapper, so a Fabric/Loom build and JAR could not be produced here.
 - No in-game test has been performed. Do not treat the current source as release-verified.
+## Premium license input fix
+- Route Minecraft 1.21.11 `CharInput` events from the main screen through the page/widget hierarchy.
+- License key field accepts typed characters, normalizes letters to uppercase, and supports Backspace/Delete.
