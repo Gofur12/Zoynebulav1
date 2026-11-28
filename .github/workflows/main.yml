@@ -114,7 +114,7 @@ jobs:
               except (json.JSONDecodeError, UnicodeDecodeError):
                   continue
               data = strip_crashing_mixin(data)
-              p.write_text(json.dumps(data, indent=2) + "\\n")
+              p.write_text(json.dumps(data, indent=2) + "\n")
           PY
 
       - uses: actions/setup-java@v4
