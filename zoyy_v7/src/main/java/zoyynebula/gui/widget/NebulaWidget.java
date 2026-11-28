@@ -1,6 +1,7 @@
 package zoyynebula.gui.widget;
 
 import net.minecraft.client.font.TextRenderer;
+import net.minecraft.client.input.CharInput;
 import net.minecraft.client.gui.DrawContext;
 import zoyynebula.animation.UIAnimationManager;
 import zoyynebula.animation.UIAnimationManager.Anim;
@@ -59,6 +60,9 @@ public abstract class NebulaWidget {
 
     /** Keyboard input for focused custom widgets. */
     public boolean keyPressed(int key) { return false; }
+
+    /** Text input is separate from key presses in Minecraft 1.21.11. */
+    public boolean charTyped(CharInput input) { return false; }
 
     public boolean mouseReleased(double mx, double my, int button) {
         return false;
