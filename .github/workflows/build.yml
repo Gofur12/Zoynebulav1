@@ -113,6 +113,29 @@ jobs:
             echo "No version resolver in this source archive; using its declared Gradle dependencies."
           fi
 
+      - name: Fix invalid Fabric Loom version in source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          FILE="$SOURCE_DIR/build.gradle"
+          if [ -f "$FILE" ]; then
+            python3 - "$FILE" <<'PY'
+          from pathlib import Path
+          import re, sys
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          updated, count = re.subn(
+              r"""(id\\s*['"]fabric-loom['"]\\s*version\\s*['"])1\\.14(['"])""",
+              r"\\g<1>1.14.10\\2", s, count=1
+          )
+          if count:
+              p.write_text(updated)
+              print("Updated Fabric Loom plugin from invalid version 1.14 to 1.14.10.")
+          else:
+              print("No exact invalid Fabric Loom version 1.14 declaration found; leaving build.gradle unchanged.")
+          PY
+          fi
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.8.0"
