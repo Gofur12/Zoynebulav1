@@ -1,13 +1,14 @@
 package zoyynebula.gui.widget;
 
 import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.input.CharInput;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.input.CharInput;
 import zoyynebula.gui.Draw;
 import zoyynebula.gui.Theme;
 
-/** Small keyboard-driven key field for the custom Nebula UI. */
+/** Keyboard-driven license key field for the custom Nebula UI. */
 public final class LicenseKeyInput extends NebulaWidget {
+    private static final int MAX_LENGTH = 23;
     private final StringBuilder value = new StringBuilder();
     private boolean focused;
 
@@ -30,7 +31,10 @@ public final class LicenseKeyInput extends NebulaWidget {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
-        if (button != 0 || !contains(mx, my)) { focused = false; return false; }
+        if (button != 0 || !contains(mx, my)) {
+            focused = false;
+            return false;
+        }
         focused = true;
         return true;
     }
@@ -47,21 +51,12 @@ public final class LicenseKeyInput extends NebulaWidget {
 
     @Override
     public boolean charTyped(CharInput input) {
-        if (!focused || !input.isValidChar() || value.length() >= 23) return false;
+        if (!focused || !input.isValidChar() || value.length() >= MAX_LENGTH) return false;
         String typed = input.asString().toUpperCase(java.util.Locale.ROOT);
-        for (int i = 0; i < typed.length(); i++) {
+        for (int i = 0; i < typed.length() && value.length() < MAX_LENGTH; i++) {
             char c = typed.charAt(i);
-            if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-') {
-                value.append(c);
-                if (value.length() >= 23) break;
-            }
+            if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-') value.append(c);
         }
         return true;
-    }
-}    private static char keyToChar(int key) {
-        if (key >= 65 && key <= 90) return (char) key;
-        if (key >= 48 && key <= 57) return (char) key;
-        if (key == 45) return '-';
-        return 0;
     }
 }
