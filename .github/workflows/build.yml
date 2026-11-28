@@ -102,14 +102,35 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 25
+          java-version: 21
 
-      - name: Preserve Minecraft and Fabric versions declared by source archive
+      - name: Pin compatible Minecraft 1.21.4 Fabric toolchain
+        shell: bash
         run: |
-          cd "$SOURCE_DIR"
-          echo "Using versions declared by the source project (no forced Minecraft 1.21.11 override)."
-          grep -nE '^(minecraft_version|yarn_mappings|loader_version|fabric_version|loom_version)=' gradle.properties || true
-          grep -nE 'minecraft|yarn|loader|fabric-api' build.gradle | head -30 || true
+          set -euo pipefail
+          FILE="$SOURCE_DIR/gradle.properties"
+          python3 - "$FILE" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          values = {
+              "minecraft_version": "1.21.4",
+              "yarn_mappings": "1.21.4+build.8",
+              "loader_version": "0.16.10",
+              "fabric_version": "0.119.4+1.21.4",
+              "loom_version": "1.10.5",
+          }
+          import re
+          for key, value in values.items():
+              pattern = rf"(?m)^{re.escape(key)}=.*$"
+              if re.search(pattern, s):
+                  s = re.sub(pattern, f"{key}={value}", s)
+              else:
+                  s += f"\\n{key}={value}"
+          p.write_text(s)
+          print("\\n".join(f"{k}={v}" for k, v in values.items()))
+          PY
 
       - name: Fix invalid Fabric Loom version in source archive
         shell: bash
@@ -159,7 +180,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "9.8.0"
+          gradle-version: "8.12"
 
       - name: Build
         run: gradle -p "$SOURCE_DIR" build --stacktrace
