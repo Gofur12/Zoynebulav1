@@ -56,6 +56,37 @@ jobs:
           if old not in s:
               raise SystemExit(f"Expected source fragment not found: {old}")
           p.write_text(s.replace(old, "PositionedSoundInstance.ui(event, pitch, volume)"))
+
+          # Minecraft 1.21.11 renamed the renderer manager classes.
+          patches = {
+              "src/main/java/zoyynebula/optimization/OptimizationModules.java": [
+                  ("import net.minecraft.client.option.ParticlesMode;", "import net.minecraft.particle.ParticlesMode;"),
+              ],
+              "src/main/java/zoyynebula/audio/AmbientSoundManager.java": [
+                  ("PositionedSoundInstance.master(", "PositionedSoundInstance.ui("),
+              ],
+              "src/main/java/zoyynebula/mixin/EntityRenderDispatcherMixin.java": [
+                  ("EntityRenderDispatcher", "EntityRenderManager"),
+              ],
+              "src/main/java/zoyynebula/mixin/BlockEntityRenderDispatcherMixin.java": [
+                  ("BlockEntityRenderDispatcher", "BlockEntityRenderManager"),
+              ],
+          }
+          for filename, changes in patches.items():
+              p = Path(filename)
+              s = p.read_text()
+              for before, after in changes:
+                  s = s.replace(before, after)
+              p.write_text(s)
+
+          # Camera no longer exposes getPos() in 1.21.11.
+          for filename in (
+              "src/main/java/zoyynebula/mixin/EntityRenderDispatcherMixin.java",
+              "src/main/java/zoyynebula/mixin/BlockEntityRenderDispatcherMixin.java",
+          ):
+              p = Path(filename)
+              s = p.read_text().replace("getPos()", "getBlockPos().toCenterPos()")
+              p.write_text(s)
           PY
 
       - uses: actions/setup-java@v4
