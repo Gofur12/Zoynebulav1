@@ -1,0 +1,66 @@
+const DAY = 86400000;
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Cache-Control": "no-store"
+};
+function reply(data,status=200){return new Response(JSON.stringify(data),{status,headers:{...cors,"Content-Type":"application/json; charset=utf-8"}})}
+async function body(req){try{return await req.json()}catch{return {}}}
+async function sha(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(String(s)));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+function isAdmin(req,env){const h=req.headers.get("Authorization")||"";return h.startsWith("Bearer ")&&constantEqual(h.slice(7),env.ADMIN_TOKEN||"")}
+function constantEqual(a,b){if(!a||!b||a.length!==b.length)return false;let n=0;for(let i=0;i<a.length;i++)n|=a.charCodeAt(i)^b.charCodeAt(i);return n===0}
+function makeKey(){const chars="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";const bytes=crypto.getRandomValues(new Uint8Array(16));let s=[];for(let g=0;g<4;g++){let p="";for(let i=0;i<4;i++)p+=chars[bytes[g*4+i]%chars.length];s.push(p)}return "ZN-"+s.join("-")}
+function publicRow(r){return{id:r.id,durationDays:r.duration_days,createdAt:r.created_at,activatedAt:r.activated_at,expiresAt:r.expires_at,status:r.status,deviceTag:r.device_tag||null}}
+async function handle(req,env){
+ const url=new URL(req.url),p=url.pathname;
+ if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
+ if(p==="/health"&&req.method==="GET")return reply({ok:true,service:"zoyy-nebula-license",time:Date.now()});
+ if(p==="/api/activate"&&req.method==="POST"){
+  const b=await body(req),key=String(b.key||"").trim().toUpperCase(),device=String(b.deviceId||"");
+  if(!/^ZN-[A-Z2-9]{4}(?:-[A-Z2-9]{4}){3}$/.test(key)||device.length<16||device.length>128)return reply({ok:false,error:"Format key atau identitas instalasi tidak valid."},400);
+  const r=await env.DB.prepare("SELECT * FROM licenses WHERE key_hash=?").bind(await sha(key)).first();
+  if(!r)return reply({ok:false,error:"License key tidak ditemukan."},404);
+  if(r.status==="REVOKED")return reply({ok:false,error:"License key sudah dicabut."},403);
+  const dh=await sha(device);
+  if(r.device_hash&&r.device_hash!==dh)return reply({ok:false,error:"License key sudah terikat ke instalasi lain."},409);
+  let row=r;
+  if(!r.activated_at){const now=Date.now(),exp=now+r.duration_days*DAY,lid=crypto.randomUUID(),tag=dh.slice(0,12).toUpperCase();
+   await env.DB.prepare("UPDATE licenses SET device_hash=?,device_tag=?,activated_at=?,expires_at=?,status='ACTIVE',license_id=? WHERE id=?").bind(dh,tag,now,exp,lid,r.id).run();
+   row={...r,device_hash:dh,device_tag:tag,activated_at:now,expires_at:exp,status:"ACTIVE",license_id:lid};
+  }
+  if(Date.now()>=row.expires_at){await env.DB.prepare("UPDATE licenses SET status='EXPIRED' WHERE id=?").bind(row.id).run();return reply({ok:false,status:"EXPIRED",error:"Masa berlaku lisensi sudah habis."},403)}
+  return reply({ok:true,licenseId:row.license_id,expiresAt:row.expires_at,status:row.status});
+ }
+ if(p==="/api/validate"&&req.method==="POST"){
+  const b=await body(req),id=String(b.licenseId||""),device=String(b.deviceId||"");
+  const r=await env.DB.prepare("SELECT * FROM licenses WHERE license_id=?").bind(id).first();
+  if(!r||!r.device_hash||r.device_hash!==await sha(device))return reply({ok:false,status:"INVALID",error:"Lisensi tidak cocok dengan instalasi ini."},403);
+  if(r.status==="REVOKED")return reply({ok:false,status:"REVOKED",error:"Lisensi telah dicabut oleh admin."},403);
+  if(Date.now()>=r.expires_at){await env.DB.prepare("UPDATE licenses SET status='EXPIRED' WHERE id=?").bind(r.id).run();return reply({ok:false,status:"EXPIRED",error:"Masa berlaku lisensi sudah habis."},403)}
+  return reply({ok:true,status:"ACTIVE",expiresAt:r.expires_at});
+ }
+ if(p.startsWith("/admin/api/")){
+  if(!isAdmin(req,env))return reply({ok:false,error:"Unauthorized"},401);
+  if(p==="/admin/api/keys"&&req.method==="POST"){
+   const b=await body(req),days=Number(b.days),count=Number(b.count||1);
+   if(![7,30].includes(days)||!Number.isInteger(count)||count<1||count>100)return reply({ok:false,error:"Durasi harus 7/30 hari dan jumlah 1-100."},400);
+   const keys=[];
+   for(let i=0;i<count;i++){let key,kh;do{key=makeKey();kh=await sha(key)}while(await env.DB.prepare("SELECT id FROM licenses WHERE key_hash=?").bind(kh).first());
+    const id=crypto.randomUUID(),now=Date.now();await env.DB.prepare("INSERT INTO licenses(id,key_hash,duration_days,created_at,status) VALUES(?,?,?,?,'UNUSED')").bind(id,kh,days,now).run();keys.push({key,id,durationDays:days,createdAt:now,status:"UNUSED"});
+   }
+   return reply({ok:true,keys},201);
+  }
+  if(p==="/admin/api/keys"&&req.method==="GET"){
+   const {results=[]}=await env.DB.prepare("SELECT * FROM licenses ORDER BY created_at DESC LIMIT 500").all();return reply({ok:true,keys:results.map(publicRow)});
+  }
+  if(p==="/admin/api/revoke"&&req.method==="POST"){
+   const b=await body(req),id=String(b.id||"");const r=await env.DB.prepare("SELECT id FROM licenses WHERE id=?").bind(id).first();if(!r)return reply({ok:false,error:"Lisensi tidak ditemukan."},404);
+   await env.DB.prepare("UPDATE licenses SET status='REVOKED' WHERE id=?").bind(id).run();return reply({ok:true});
+  }
+  return reply({ok:false,error:"Admin endpoint tidak ditemukan."},404);
+ }
+ if((p==="/"||p==="/admin")&&env.ASSETS)return env.ASSETS.fetch(new Request(new URL("/index.html",req.url),req));
+ return reply({ok:false,error:"Not found"},404);
+}
+export default {async fetch(req,env){try{return await handle(req,env)}catch(e){console.error(e);return reply({ok:false,error:"Internal server error"},500)}}};
