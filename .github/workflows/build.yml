@@ -61,91 +61,13 @@ jobs:
             fi
           done
 
-      - name: Patch Minecraft 1.21.11 API and runtime compatibility
+      - name: Inspect extracted Java source layout
         shell: bash
         run: |
-          cd "$SOURCE_DIR"
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-
-          p = Path("src/main/java/zoyynebula/optimization/VanillaSettings.java")
-          s = p.read_text()
-          replacements = {
-              "import net.minecraft.client.option.ParticlesMode;": "import net.minecraft.particle.ParticlesMode;",
-              "o().getGraphicsMode().getValue().name()": "o().getPreset().getValue().name()",
-              "o().getGraphicsMode().setValue(GraphicsMode.valueOf(GRAPHICS[i].toUpperCase()))": "o().applyGraphicsMode(GraphicsMode.valueOf(GRAPHICS[i].toUpperCase()))",
-              "o().getGraphicsMode().setValue(GraphicsMode.valueOf(s.graphics))": "o().applyGraphicsMode(GraphicsMode.valueOf(s.graphics))",
-          }
-          for old, new in replacements.items():
-              if old not in s:
-                  raise SystemExit(f"Expected source fragment not found: {old}")
-              s = s.replace(old, new)
-          p.write_text(s)
-
-          p = Path("src/main/java/zoyynebula/audio/UISoundManager.java")
-          s = p.read_text()
-          old = "PositionedSoundInstance.master(event, pitch, volume)"
-          if old not in s:
-              raise SystemExit(f"Expected source fragment not found: {old}")
-          p.write_text(s.replace(old, "PositionedSoundInstance.ui(event, pitch, volume)"))
-
-          patches = {
-              "src/main/java/zoyynebula/optimization/OptimizationModules.java": [
-                  ("import net.minecraft.client.option.ParticlesMode;", "import net.minecraft.particle.ParticlesMode;"),
-              ],
-              "src/main/java/zoyynebula/audio/AmbientSoundManager.java": [
-                  ("PositionedSoundInstance.master(", "PositionedSoundInstance.ui("),
-              ],
-              "src/main/java/zoyynebula/mixin/EntityRenderDispatcherMixin.java": [
-                  ("EntityRenderDispatcher", "EntityRenderManager"),
-              ],
-              "src/main/java/zoyynebula/mixin/BlockEntityRenderDispatcherMixin.java": [
-                  ("BlockEntityRenderDispatcher", "BlockEntityRenderManager"),
-              ],
-          }
-          for filename, changes in patches.items():
-              p = Path(filename)
-              s = p.read_text()
-              for before, after in changes:
-                  s = s.replace(before, after)
-              p.write_text(s)
-
-          for p in Path("src/main/java/zoyynebula/mixin").glob("*.java"):
-              s = p.read_text().replace("getCamera().getPos()", "getCamera().getCameraPos()")
-              p.write_text(s)
-
-          mixin_dir = Path("src/main/java/zoyynebula/mixin")
-          entity_old = mixin_dir / "EntityRenderDispatcherMixin.java"
-          entity_new = mixin_dir / "EntityRenderManagerMixin.java"
-          block_old = mixin_dir / "BlockEntityRenderDispatcherMixin.java"
-          block_new = mixin_dir / "BlockEntityRenderManagerMixin.java"
-
-          if entity_old.exists():
-              entity_old.rename(entity_new)
-          if block_old.exists():
-              s = block_old.read_text().replace("getBlockPos().toCenterPos()", "getPos().toCenterPos()")
-              block_new.write_text(s)
-              block_old.unlink()
-
-          # This injection targets a renderer method whose signature changed in 1.21.11.
-          # Exclude only this optional optimization mixin to prevent startup crash.
-          def strip_crashing_mixin(node):
-              if isinstance(node, list):
-                  return [strip_crashing_mixin(x) for x in node
-                          if x != "BlockEntityRenderManagerMixin"]
-              if isinstance(node, dict):
-                  return {k: strip_crashing_mixin(v) for k, v in node.items()}
-              return node
-
-          for p in Path("src/main/resources").rglob("*.json"):
-              try:
-                  data = json.loads(p.read_text())
-              except (json.JSONDecodeError, UnicodeDecodeError):
-                  continue
-              data = strip_crashing_mixin(data)
-              p.write_text(json.dumps(data, indent=2) + "\n")
-          PY
+          echo "Source root: $SOURCE_DIR"
+          find "$SOURCE_DIR/src" -maxdepth 7 -type f -name '*.java' | head -80
+          echo "Gradle files:"
+          ls -la "$SOURCE_DIR" | head -40
 
       - uses: actions/setup-java@v4
         with:
