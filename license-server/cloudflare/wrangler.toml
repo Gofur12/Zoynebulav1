@@ -9,4 +9,4 @@ binding = "ASSETS"
 [[d1_databases]]
 binding = "DB"
 database_name = "zoyy-nebula-licenses"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "f59da250-4db5-4091-8f5a-8ee794f70ceb"
