@@ -66,6 +66,36 @@ jobs:
             fi
           done
 
+      - name: Patch source APIs for Minecraft 1.21.11
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$SOURCE_DIR/src/main/java" <<'PY'
+          from pathlib import Path
+          import sys
+          root = Path(sys.argv[1])
+          replacements = {
+              "net.minecraft.client.option.ParticlesMode": "net.minecraft.particle.ParticlesMode",
+              "net.minecraft.client.render.entity.EntityRenderDispatcher": "net.minecraft.client.render.entity.EntityRenderManager",
+              "net.minecraft.client.render.block.entity.BlockEntityRenderDispatcher": "net.minecraft.client.render.block.entity.BlockEntityRenderManager",
+              "EntityRenderDispatcher.class": "EntityRenderManager.class",
+              "BlockEntityRenderDispatcher.class": "BlockEntityRenderManager.class",
+              "getCamera().getPos()": "getCamera().getCameraPos()",
+              "getGraphicsMode()": "getPreset()",
+          }
+          changed = []
+          for p in root.rglob("*.java"):
+              s = p.read_text()
+              old = s
+              for a, b in replacements.items():
+                  s = s.replace(a, b)
+              if s != old:
+                  p.write_text(s)
+                  changed.append(p.relative_to(root).as_posix())
+          print("Patched source files:")
+          print("\\n".join(changed) if changed else "(none)")
+          PY
+
       - name: Patch Minecraft particle type name
         shell: bash
         run: |
@@ -104,7 +134,7 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Pin compatible Minecraft 1.21.4 Fabric toolchain
+      - name: Pin Minecraft 1.21.11 Fabric toolchain
         shell: bash
         run: |
           set -euo pipefail
@@ -115,11 +145,11 @@ jobs:
           p = Path(sys.argv[1])
           s = p.read_text()
           values = {
-              "minecraft_version": "1.21.4",
-              "yarn_mappings": "1.21.4+build.8",
-              "loader_version": "0.16.10",
-              "fabric_version": "0.119.4+1.21.4",
-              "loom_version": "1.10.5",
+              "minecraft_version": "1.21.11",
+              "yarn_mappings": "1.21.11+build.1",
+              "loader_version": "0.18.1",
+              "fabric_version": "0.139.0+1.21.11",
+              "loom_version": "1.14.10",
           }
           import re
           for key, value in values.items():
@@ -148,7 +178,7 @@ jobs:
           s = p.read_text()
           # Handle Groovy and Kotlin plugin DSL forms, with or without parentheses.
           pattern = r"""(?m)(id\s*\(?\s*['"]fabric-loom['"]\s*\)?\s*version\s*['"])1\.14(['"])"""
-          updated, count = re.subn(pattern, r"\g<1>1.10.5\2", s, count=1)
+          updated, count = re.subn(pattern, r"\g<1>1.14.10\2", s, count=1)
           if count == 0:
               print("Build file preview:")
               print("\n".join(s.splitlines()[:12]))
@@ -157,7 +187,7 @@ jobs:
               print("No invalid Loom 1.14 declaration found; no change needed.")
           else:
               p.write_text(updated)
-              print("Updated Fabric Loom to 1.10.5.")
+              print("Updated Fabric Loom to 1.14.10.")
           PY
           echo "Loom declaration after patch:"
           grep -n -A2 -B1 "fabric-loom" "$FILE" || true
@@ -172,15 +202,15 @@ jobs:
             exit 1
           fi
           if grep -qE '^loom_version=' "$FILE"; then
-            sed -i -E 's/^loom_version=.*/loom_version=1.10.5/' "$FILE"
+            sed -i -E 's/^loom_version=.*/loom_version=1.14.10/' "$FILE"
           else
-            echo 'loom_version=1.10.5' >> "$FILE"
+            echo 'loom_version=1.14.10' >> "$FILE"
           fi
           grep -n '^loom_version=' "$FILE"
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.12"
+          gradle-version: "9.2.0"
 
       - name: Build
         run: gradle -p "$SOURCE_DIR" build --stacktrace
