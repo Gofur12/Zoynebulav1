@@ -80,12 +80,24 @@ jobs:
               p.write_text(s)
 
           # Camera no longer exposes getPos() in 1.21.11.
-          for filename in (
-              "src/main/java/zoyynebula/mixin/EntityRenderDispatcherMixin.java",
-              "src/main/java/zoyynebula/mixin/BlockEntityRenderDispatcherMixin.java",
-          ):
-              p = Path(filename)
-              s = p.read_text().replace("getPos()", "getBlockPos().toCenterPos()")
+          mixin_dir = Path("src/main/java/zoyynebula/mixin")
+          entity_old = mixin_dir / "EntityRenderDispatcherMixin.java"
+          entity_new = mixin_dir / "EntityRenderManagerMixin.java"
+          block_old = mixin_dir / "BlockEntityRenderDispatcherMixin.java"
+          block_new = mixin_dir / "BlockEntityRenderManagerMixin.java"
+
+          if entity_old.exists():
+              entity_old.rename(entity_new)
+          if block_old.exists():
+              s = block_old.read_text().replace("getBlockPos().toCenterPos()", "getPos().toCenterPos()")
+              block_new.write_text(s)
+              block_old.unlink()
+
+          # Keep the mixin configuration class names in sync with the renamed classes.
+          for p in Path("src/main/resources").rglob("*.json"):
+              s = p.read_text()
+              s = s.replace("EntityRenderDispatcherMixin", "EntityRenderManagerMixin")
+              s = s.replace("BlockEntityRenderDispatcherMixin", "BlockEntityRenderManagerMixin")
               p.write_text(s)
           PY
 
