@@ -143,6 +143,22 @@ jobs:
           echo "Loom declaration after patch:"
           grep -n -A2 -B1 "fabric-loom" "$FILE" || true
 
+      - name: Normalize Fabric Loom version property
+        shell: bash
+        run: |
+          set -euo pipefail
+          FILE="$SOURCE_DIR/gradle.properties"
+          if [ ! -f "$FILE" ]; then
+            echo "ERROR: $FILE not found"
+            exit 1
+          fi
+          if grep -qE '^loom_version=' "$FILE"; then
+            sed -i -E 's/^loom_version=.*/loom_version=1.14.10/' "$FILE"
+          else
+            echo 'loom_version=1.14.10' >> "$FILE"
+          fi
+          grep -n '^loom_version=' "$FILE"
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.8.0"
