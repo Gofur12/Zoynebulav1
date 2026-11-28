@@ -61,13 +61,17 @@ jobs:
             fi
           done
 
-      - name: Inspect extracted Java source layout
+      - name: Patch Minecraft particle type name
         shell: bash
         run: |
-          echo "Source root: $SOURCE_DIR"
-          find "$SOURCE_DIR/src" -maxdepth 7 -type f -name '*.java' | head -80
-          echo "Gradle files:"
-          ls -la "$SOURCE_DIR" | head -40
+          set -euo pipefail
+          FILE="$SOURCE_DIR/src/main/java/id/zoyy/nebula/cosmetic/CosmeticTrails.java"
+          if [ -f "$FILE" ]; then
+            sed -i 's/DefaultParticleType/SimpleParticleType/g' "$FILE"
+            echo "Updated particle type in CosmeticTrails.java"
+          else
+            echo "CosmeticTrails.java not found; no particle patch needed."
+          fi
 
       - uses: actions/setup-java@v4
         with:
