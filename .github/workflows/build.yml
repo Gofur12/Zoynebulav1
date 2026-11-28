@@ -118,23 +118,30 @@ jobs:
         run: |
           set -euo pipefail
           FILE="$SOURCE_DIR/build.gradle"
-          if [ -f "$FILE" ]; then
-            python3 - "$FILE" <<'PY'
+          if [ ! -f "$FILE" ]; then
+            echo "ERROR: $FILE not found"
+            exit 1
+          fi
+          python3 - "$FILE" <<'PY'
           from pathlib import Path
           import re, sys
           p = Path(sys.argv[1])
           s = p.read_text()
-          updated, count = re.subn(
-              r"""(id\s*['"]fabric-loom['"]\s*version\s*['"])1\.14(['"])""",
-              r"\g<1>1.14.10\2", s, count=1
-          )
-          if count:
-              p.write_text(updated)
-              print("Updated Fabric Loom plugin from invalid version 1.14 to 1.14.10.")
+          # Handle Groovy and Kotlin plugin DSL forms, with or without parentheses.
+          pattern = r"""(?m)(id\s*\(?\s*['"]fabric-loom['"]\s*\)?\s*version\s*['"])1\.14(['"])"""
+          updated, count = re.subn(pattern, r"\g<1>1.14.10\2", s, count=1)
+          if count == 0:
+              print("Build file preview:")
+              print("\n".join(s.splitlines()[:12]))
+              if re.search(r"""fabric-loom.*1\.14(?:['"]|\s)""", s):
+                  raise SystemExit("Found Loom 1.14 but could not safely rewrite its declaration.")
+              print("No invalid Loom 1.14 declaration found; no change needed.")
           else:
-              print("No exact invalid Fabric Loom version 1.14 declaration found; leaving build.gradle unchanged.")
+              p.write_text(updated)
+              print("Updated Fabric Loom to 1.14.10.")
           PY
-          fi
+          echo "Loom declaration after patch:"
+          grep -n -A2 -B1 "fabric-loom" "$FILE" || true
 
       - uses: gradle/actions/setup-gradle@v4
         with:
