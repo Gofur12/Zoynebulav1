@@ -79,6 +79,12 @@ jobs:
                   s = s.replace(before, after)
               p.write_text(s)
 
+          # In Yarn 1.21.11, Camera exposes getCameraPos(), not getPos().
+          for p in Path("src/main/java/zoyynebula/mixin").glob("*.java"):
+              s = p.read_text()
+              s = s.replace("getCamera().getPos()", "getCamera().getCameraPos()")
+              p.write_text(s)
+
           # Camera no longer exposes getPos() in 1.21.11.
           mixin_dir = Path("src/main/java/zoyynebula/mixin")
           entity_old = mixin_dir / "EntityRenderDispatcherMixin.java"
