@@ -20,12 +20,22 @@ jobs:
           from pathlib import Path
 
           matches = list(Path(".").rglob("src/main/java/zoyynebula/optimization/VanillaSettings.java"))
-          if len(matches) != 1:
-              raise SystemExit(f"Expected exactly one VanillaSettings.java, found {len(matches)}")
-          root = matches[0].parents[5]
-          if not (root / "tools/resolve_versions.py").is_file():
-              raise SystemExit(f"Source root found at {root}, but tools/resolve_versions.py is missing")
-          print(root.as_posix())
+          if len(matches) == 1:
+              root = matches[0].parents[5]
+              print(f"Detected source by VanillaSettings: {root.as_posix()}")
+              print(root.as_posix())
+          else:
+              print(f"VanillaSettings matches: {len(matches)}")
+              print("Gradle project candidates:")
+              for p in Path(".").rglob("build.gradle*"):
+                  if any(part in {".gradle", "build", ".git"} for part in p.parts):
+                      continue
+                  print(f"GRADLE: {p.parent}")
+              print("Java source files (first 120):")
+              java_files = list(Path(".").rglob("src/main/java/**/*.java"))
+              for p in java_files[:120]:
+                  print(f"JAVA: {p}")
+              raise SystemExit("The selected source ZIP does not contain the expected ZOYY NEBULA source layout. See the file listing above.")
           PY
           )"
           echo "Detected source directory: $SOURCE_DIR"
