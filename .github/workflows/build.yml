@@ -119,5 +119,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ZOYY-NEBULA-CLIENT
-          path: ${{ env.SOURCE_DIR }}/build/libs/ZOYY-NEBULA-CLIENT.jar
+          path: |
+            ${{ env.SOURCE_DIR }}/build/libs/*.jar
+            !${{ env.SOURCE_DIR }}/build/libs/*-sources.jar
+            !${{ env.SOURCE_DIR }}/build/libs/*-dev.jar
           if-no-files-found: error
