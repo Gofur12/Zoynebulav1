@@ -16,30 +16,36 @@ jobs:
       - name: Detect extracted source directory
         shell: bash
         run: |
-          SOURCE_DIR="$(python3 - <<'PY'
+          python3 - <<'PY'
           from pathlib import Path
+          import os
 
-          matches = list(Path(".").rglob("src/main/java/zoyynebula/optimization/VanillaSettings.java"))
-          if len(matches) == 1:
-              root = matches[0].parents[5]
-              print(f"Detected source by VanillaSettings: {root.as_posix()}")
-              print(root.as_posix())
+          candidates = []
+          for marker in Path(".").rglob("VanillaSettings.java"):
+              if marker.as_posix().endswith("src/main/java/zoyynebula/optimization/VanillaSettings.java"):
+                  candidates.append(marker.parents[5])
+
+          if len(candidates) == 1:
+              source = candidates[0]
+          elif Path("zoyy_v7/tools/resolve_versions.py").is_file():
+              source = Path("zoyy_v7")
           else:
-              print(f"VanillaSettings matches: {len(matches)}")
-              print("Gradle project candidates:")
-              for p in Path(".").rglob("build.gradle*"):
-                  if any(part in {".gradle", "build", ".git"} for part in p.parts):
-                      continue
-                  print(f"GRADLE: {p.parent}")
-              print("Java source files (first 120):")
-              java_files = list(Path(".").rglob("src/main/java/**/*.java"))
-              for p in java_files[:120]:
-                  print(f"JAVA: {p}")
-              raise SystemExit("The selected source ZIP does not contain the expected ZOYY NEBULA source layout. See the file listing above.")
+              print("Could not identify source root. Extracted project files:")
+              for p in Path(".").glob("*"):
+                  print(f"ROOT: {p}")
+              for p in Path(".").rglob("gradle.properties"):
+                  if ".gradle" not in p.parts:
+                      print(f"GRADLE_PROPERTIES: {p}")
+              for p in Path(".").rglob("resolve_versions.py"):
+                  print(f"RESOLVER: {p}")
+              raise SystemExit("No valid source root found")
+
+          if not (source / "tools/resolve_versions.py").is_file():
+              raise SystemExit(f"Resolver missing from source root: {source}")
+          print(f"Detected source directory: {source.as_posix()}")
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              env.write(f"SOURCE_DIR={source.as_posix()}\\n")
           PY
-          )"
-          echo "Detected source directory: $SOURCE_DIR"
-          echo "SOURCE_DIR=$SOURCE_DIR" >> "$GITHUB_ENV"
 
       - name: Apply Premium key input fix from extracted source tree
         shell: bash
