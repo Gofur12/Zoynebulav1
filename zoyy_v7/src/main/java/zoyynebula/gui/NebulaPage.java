@@ -2,6 +2,7 @@ package zoyynebula.gui;
 
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.input.CharInput;
 import zoyynebula.gui.widget.NebulaDropdown;
 import zoyynebula.gui.widget.NebulaWidget;
 
@@ -155,6 +156,11 @@ public abstract class NebulaPage {
     // ------------------------------------------------------------- input
     public boolean keyPressed(int key) {
         for (NebulaWidget w : widgets) if (w.keyPressed(key)) return true;
+        return false;
+    }
+
+    public boolean charTyped(CharInput input) {
+        for (NebulaWidget w : widgets) if (w.charTyped(input)) return true;
         return false;
     }
 
