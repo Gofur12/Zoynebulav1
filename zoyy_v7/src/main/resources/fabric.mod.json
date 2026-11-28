@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "zoyynebula",
+  "version": "${version}",
+  "name": "ZOYY NEBULA",
+  "description": "Premium cosmic-themed performance client interface with a built-in UI sound engine.",
+  "authors": ["ZOYY"],
+  "license": "All-Rights-Reserved",
+  "environment": "client",
+  "mixins": ["zoyynebula.mixins.json"],
+  "entrypoints": {
+    "client": ["zoyynebula.ZoyyNebulaClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}

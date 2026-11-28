@@ -1,0 +1,8 @@
+{
+  "name": "zoyy-nebula-license-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lightweight license API and admin generator for ZOYY NEBULA",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=20" }
+}

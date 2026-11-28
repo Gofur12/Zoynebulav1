@@ -1,0 +1,15 @@
+{
+  "ui_hover":          { "sounds": [ { "name": "zoyynebula:ui_hover",          "stream": false } ] },
+  "ui_click":          { "sounds": [ { "name": "zoyynebula:ui_click",          "stream": false } ] },
+  "ui_toggle_on":      { "sounds": [ { "name": "zoyynebula:ui_toggle_on",      "stream": false } ] },
+  "ui_toggle_off":     { "sounds": [ { "name": "zoyynebula:ui_toggle_off",     "stream": false } ] },
+  "ui_page_open":      { "sounds": [ { "name": "zoyynebula:ui_page_open",      "stream": false } ] },
+  "ui_page_close":     { "sounds": [ { "name": "zoyynebula:ui_page_close",     "stream": false } ] },
+  "ui_slider":         { "sounds": [ { "name": "zoyynebula:ui_slider",         "stream": false } ] },
+  "ui_success":        { "sounds": [ { "name": "zoyynebula:ui_success",        "stream": false } ] },
+  "ui_error":          { "sounds": [ { "name": "zoyynebula:ui_error",          "stream": false } ] },
+  "ui_notification":   { "sounds": [ { "name": "zoyynebula:ui_notification",   "stream": false } ] },
+  "ui_profile_select": { "sounds": [ { "name": "zoyynebula:ui_profile_select", "stream": false } ] }
+,
+  "ambient_cosmic": { "sounds": [ { "name": "zoyynebula:ambient_cosmic", "stream": true } ] }
+}
