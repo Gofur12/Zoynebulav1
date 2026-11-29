@@ -1,226 +1,102 @@
-name: ZOYY NEBULA - Clean Build
+name: Build Zoy Nebula Client
 
 on:
   push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Extract source zip
-        run: unzip -oq ZoyNebulaClient-1.21.11 (1).zip
-        
-      - name: Detect extracted source directory
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import os
-
-          # Select the extracted Gradle project from its own build files,
-          # not from a Java class name that may differ between source versions.
-          candidates = []
-          for props in Path(".").rglob("gradle.properties"):
-              root = props.parent
-              if (root / "build.gradle").is_file() or (root / "build.gradle.kts").is_file():
-                  if (root / "src/main").is_dir():
-                      candidates.append(root)
-
-          if len(candidates) != 1:
-              raise SystemExit("Expected one extracted Gradle project; found: " +
-                               ", ".join(p.as_posix() for p in candidates))
-          source = candidates[0]
-          print(f"Detected source directory: {source.as_posix()}")
-          with open(os.environ["GITHUB_ENV"], "a") as env:
-              env.write(f"SOURCE_DIR={source.as_posix()}\n")
-          PY
-
-      - name: Apply Premium key input fix when patch source exists
-        shell: bash
-        run: |
-          set -euo pipefail
-          OVERLAY="zoyy_v7/src/main/java"
-          if [ ! -d "$OVERLAY" ]; then
-            echo "No separate Premium overlay directory; building source ZIP as provided."
-            exit 0
-          fi
-          TARGET="$SOURCE_DIR/src/main/java"
-          if [ "$(realpath "$OVERLAY")" = "$(realpath "$TARGET")" ]; then
-            echo "Premium sources are already in the extracted project; skipping self-copy."
-            exit 0
-          fi
-          for file in \
-            zoyynebula/gui/widget/NebulaWidget.java \
-            zoyynebula/gui/widget/LicenseKeyInput.java \
-            zoyynebula/gui/NebulaPage.java \
-            zoyynebula/gui/MainClientScreen.java; do
-            if [ -f "$OVERLAY/$file" ]; then
-              mkdir -p "$TARGET/$(dirname "$file")"
-              cp "$OVERLAY/$file" "$TARGET/$file"
-              echo "Applied: $file"
-            else
-              echo "Patch file not present, keeping ZIP version: $file"
-            fi
-          done
-
-      - name: Patch source APIs for Minecraft 1.21.11
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - "$SOURCE_DIR/src/main/java" <<'PY'
-          from pathlib import Path
-          import sys
-          root = Path(sys.argv[1])
-          replacements = {
-              "net.minecraft.client.option.ParticlesMode": "net.minecraft.particle.ParticlesMode",
-              "net.minecraft.client.render.entity.EntityRenderDispatcher": "net.minecraft.client.render.entity.EntityRenderManager",
-              "net.minecraft.client.render.block.entity.BlockEntityRenderDispatcher": "net.minecraft.client.render.block.entity.BlockEntityRenderManager",
-              "EntityRenderDispatcher.class": "EntityRenderManager.class",
-              "BlockEntityRenderDispatcher.class": "BlockEntityRenderManager.class",
-              "getCamera().getPos()": "getCamera().getCameraPos()",
-              "getGraphicsMode()": "getPreset()",
-          }
-          changed = []
-          for p in root.rglob("*.java"):
-              s = p.read_text()
-              old = s
-              for a, b in replacements.items():
-                  s = s.replace(a, b)
-              if s != old:
-                  p.write_text(s)
-                  changed.append(p.relative_to(root).as_posix())
-          print("Patched source files:")
-          print("\\n".join(changed) if changed else "(none)")
-          PY
-
-      - name: Patch Minecraft particle type name
-        shell: bash
-        run: |
-          set -euo pipefail
-          FILE="$SOURCE_DIR/src/main/java/id/zoyy/nebula/cosmetic/CosmeticTrails.java"
-          if [ -f "$FILE" ]; then
-            sed -i 's/DefaultParticleType/SimpleParticleType/g' "$FILE"
-            echo "Updated particle type in CosmeticTrails.java"
-          else
-            echo "CosmeticTrails.java not found; no particle patch needed."
-          fi
-
-      - name: Patch removed ambient potion particle constant
-        shell: bash
-        run: |
-          set -euo pipefail
-          FILE="$SOURCE_DIR/src/main/java/id/zoyy/nebula/core/ParticleGate.java"
-          if [ -f "$FILE" ]; then
-            python3 - "$FILE" <<'PY'
-          from pathlib import Path
-          import sys
-          p = Path(sys.argv[1])
-          s = p.read_text()
-          old = "ParticleTypes.AMBIENT_ENTITY_EFFECT"
-          count = s.count(old)
-          if count:
-              p.write_text(s.replace(old, "ParticleTypes.ENTITY_EFFECT"))
-              print(f"Replaced {count} unavailable ambient particle reference(s).")
-          else:
-              print("No unavailable ambient particle references found.")
-          PY
-          fi
-
-      - uses: actions/setup-java@v4
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: '21'
+          cache: gradle
 
-      - name: Pin Minecraft 1.21.11 Fabric toolchain
+      - name: Install unzip
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unzip
+
+      - name: Extract project ZIP
+        id: extract
         shell: bash
         run: |
           set -euo pipefail
-          FILE="$SOURCE_DIR/gradle.properties"
-          python3 - "$FILE" <<'PY'
-          from pathlib import Path
-          import sys
-          p = Path(sys.argv[1])
-          s = p.read_text()
-          values = {
-              "minecraft_version": "1.21.11",
-              "yarn_mappings": "1.21.11+build.1",
-              "loader_version": "0.18.1",
-              "fabric_version": "0.139.0+1.21.11",
-              "loom_version": "1.14.10",
-          }
-          import re
-          for key, value in values.items():
-              pattern = rf"(?m)^{re.escape(key)}=.*$"
-              if re.search(pattern, s):
-                  s = re.sub(pattern, f"{key}={value}", s)
-              else:
-                  s += f"\\n{key}={value}"
-          p.write_text(s)
-          print("\\n".join(f"{k}={v}" for k, v in values.items()))
-          PY
 
-      - name: Fix invalid Fabric Loom version in source archive
-        shell: bash
-        run: |
-          set -euo pipefail
-          FILE="$SOURCE_DIR/build.gradle"
-          if [ ! -f "$FILE" ]; then
-            echo "ERROR: $FILE not found"
-            exit 1
-          fi
-          python3 - "$FILE" <<'PY'
-          from pathlib import Path
-          import re, sys
-          p = Path(sys.argv[1])
-          s = p.read_text()
-          # Handle Groovy and Kotlin plugin DSL forms, with or without parentheses.
-          pattern = r"""(?m)(id\s*\(?\s*['"]fabric-loom['"]\s*\)?\s*version\s*['"])1\.14(['"])"""
-          updated, count = re.subn(pattern, r"\g<1>1.14.10\2", s, count=1)
-          if count == 0:
-              print("Build file preview:")
-              print("\n".join(s.splitlines()[:12]))
-              if re.search(r"""fabric-loom.*1\.14(?:['"]|\s)""", s):
-                  raise SystemExit("Found Loom 1.14 but could not safely rewrite its declaration.")
-              print("No invalid Loom 1.14 declaration found; no change needed.")
-          else:
-              p.write_text(updated)
-              print("Updated Fabric Loom to 1.14.10.")
-          PY
-          echo "Loom declaration after patch:"
-          grep -n -A2 -B1 "fabric-loom" "$FILE" || true
+          ZIP_FILE="$(find "$GITHUB_WORKSPACE" -maxdepth 2 -type f -iname '*.zip' -not -path '*/.git/*' | sort | head -n 1 || true)"
 
-      - name: Normalize Fabric Loom version property
-        shell: bash
-        run: |
-          set -euo pipefail
-          FILE="$SOURCE_DIR/gradle.properties"
-          if [ ! -f "$FILE" ]; then
-            echo "ERROR: $FILE not found"
-            exit 1
-          fi
-          if grep -qE '^loom_version=' "$FILE"; then
-            sed -i -E 's/^loom_version=.*/loom_version=1.14.10/' "$FILE"
+          if [ -n "$ZIP_FILE" ]; then
+            echo "ZIP ditemukan: $ZIP_FILE"
+            mkdir -p "$GITHUB_WORKSPACE/extracted-project"
+            unzip -oq "$ZIP_FILE" -d "$GITHUB_WORKSPACE/extracted-project"
+
+            PROJECT_DIR="$(find "$GITHUB_WORKSPACE/extracted-project" -maxdepth 5 -type f -name build.gradle -print -quit | xargs -r dirname)"
           else
-            echo 'loom_version=1.14.10' >> "$FILE"
+            echo "Tidak ada ZIP. Mencoba memakai file proyek yang sudah diekstrak di repository."
+            PROJECT_DIR="$GITHUB_WORKSPACE"
           fi
-          grep -n '^loom_version=' "$FILE"
 
-      - uses: gradle/actions/setup-gradle@v4
+          if [ -z "${PROJECT_DIR:-}" ] || [ ! -f "$PROJECT_DIR/build.gradle" ]; then
+            echo "::error::build.gradle tidak ditemukan. Pastikan ZIP proyek berisi build.gradle."
+            exit 1
+          fi
+
+          echo "Folder proyek: $PROJECT_DIR"
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Gradle 8.12
+        uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "9.2.0"
+          gradle-version: '8.12'
 
-      - name: Build
-        run: gradle -p "$SOURCE_DIR" build --stacktrace
+      - name: Build JAR
+        shell: bash
+        env:
+          PROJECT_DIR: ${{ steps.extract.outputs.project_dir }}
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_DIR"
+          gradle clean build --no-daemon
 
-      - name: Upload JAR
+      - name: Collect JAR
+        shell: bash
+        env:
+          PROJECT_DIR: ${{ steps.extract.outputs.project_dir }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+
+          find "$PROJECT_DIR/build/libs" -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' -exec cp {} "$GITHUB_WORKSPACE/dist/" \;
+
+          if ! find "$GITHUB_WORKSPACE/dist" -maxdepth 1 -type f -name '*.jar' | grep -q .; then
+            echo "::error::Build selesai tetapi file JAR tidak ditemukan."
+            exit 1
+          fi
+
+          echo "JAR yang berhasil dibuat:"
+          ls -lh "$GITHUB_WORKSPACE/dist"
+
+      - name: Upload JAR Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ZOYY-NEBULA-CLIENT
-          path: |
-            ${{ env.SOURCE_DIR }}/build/libs/*.jar
-            !${{ env.SOURCE_DIR }}/build/libs/*-sources.jar
-            !${{ env.SOURCE_DIR }}/build/libs/*-dev.jar
+          name: ZoyNebulaClient-1.21.11
+          path: dist/*.jar
           if-no-files-found: error
+          retention-days: 14
