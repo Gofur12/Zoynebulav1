@@ -18,7 +18,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract the exact ZoyNebula ZIP
+      - name: Extract the exact ZoyNebula source ZIP
         shell: bash
         run: |
           set -euo pipefail
@@ -26,9 +26,7 @@ jobs:
           ZIP_FILE="$GITHUB_WORKSPACE/ZoyNebulaClient-1.21.11 (1).zip"
 
           if [ ! -f "$ZIP_FILE" ]; then
-            echo "::error::File target tidak ditemukan: ZoyNebulaClient-1.21.11 (1).zip"
-            echo "Upload ZIP tersebut ke root repository dengan nama persis seperti di atas."
-            echo "ZIP lain di repository akan diabaikan."
+            echo "::error::Target ZIP not found: ZoyNebulaClient-1.21.11 (1).zip"
             exit 1
           fi
 
@@ -40,7 +38,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           python3 - <<'PY'
           from pathlib import Path
           import os
@@ -54,10 +51,9 @@ jobs:
                   candidates.append(project)
 
           candidates = sorted(set(candidates))
-
           if len(candidates) != 1:
               raise SystemExit(
-                  "Expected exactly one source Gradle project; found: "
+                  "Expected one Gradle source project, found: "
                   + ", ".join(p.as_posix() for p in candidates)
               )
 
@@ -73,20 +69,53 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Build JAR with project Gradle Wrapper
+      - name: Set up Gradle 9.2.0
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.0'
+
+      - name: Normalize Fabric Loom plugin version
         shell: bash
         run: |
           set -euo pipefail
-          cd "$SOURCE_DIR"
+          python3 - "$SOURCE_DIR/build.gradle" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
 
-          if [ ! -f "gradlew" ]; then
-            echo "::error::gradlew tidak ditemukan di dalam ZIP source."
-            exit 1
-          fi
+          path = Path(sys.argv[1])
+          source = path.read_text()
+          updated, count = re.subn(
+              r"""(id\s+['"]fabric-loom['"]\s+version\s+['"])1\.14-SNAPSHOT(['"])""",
+              r"\g<1>1.14.10\2",
+              source,
+              count=1,
+          )
+          if count:
+              path.write_text(updated)
+              print("Pinned Fabric Loom to 1.14.10.")
+          elif "fabric-loom" in source:
+              print("Loom declaration does not match the snapshot pattern; leaving it unchanged.")
+          else:
+              raise SystemExit("fabric-loom plugin declaration not found in build.gradle")
+          PY
 
-          chmod +x gradlew
-          ./gradlew --version
-          ./gradlew clean build --no-daemon --stacktrace
+      - name: Verify selected source and toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Source: $SOURCE_DIR"
+          echo "Gradle plugin declaration:"
+          grep -n "fabric-loom" "$SOURCE_DIR/build.gradle"
+          echo "Minecraft version:"
+          grep -n "^minecraft_version=" "$SOURCE_DIR/gradle.properties"
+          gradle --version
+
+      - name: Build JAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle -p "$SOURCE_DIR" clean build --no-daemon --stacktrace
 
       - name: Collect distributable JAR
         shell: bash
@@ -95,22 +124,22 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/dist"
 
           if [ ! -d "$SOURCE_DIR/build/libs" ]; then
-            echo "::error::Folder build/libs tidak ditemukan."
+            echo "::error::Gradle did not create build/libs."
             exit 1
           fi
 
-          find "$SOURCE_DIR/build/libs" -maxdepth 1 -type f -name '*.jar' \
-            ! -name '*-sources.jar' \
-            ! -name '*-dev.jar' \
-            -exec cp {} "$GITHUB_WORKSPACE/dist/" \;
+          find "$SOURCE_DIR/build/libs" -maxdepth 1 -type f -name '*.jar' \\
+            ! -name '*-sources.jar' \\
+            ! -name '*-dev.jar' \\
+            -exec cp {} "$GITHUB_WORKSPACE/dist/" \\;
 
           if ! find "$GITHUB_WORKSPACE/dist" -maxdepth 1 -type f -name '*.jar' | grep -q .; then
-            echo "::error::Tidak ada JAR hasil build yang ditemukan."
+            echo "::error::No distributable JAR was produced."
             ls -lah "$SOURCE_DIR/build/libs" || true
             exit 1
           fi
 
-          echo "JAR hasil build:"
+          echo "JAR output:"
           ls -lh "$GITHUB_WORKSPACE/dist"
 
       - name: Upload JAR Artifact
@@ -120,4 +149,3 @@ jobs:
           path: dist/*.jar
           if-no-files-found: error
           retention-days: 14
-          
