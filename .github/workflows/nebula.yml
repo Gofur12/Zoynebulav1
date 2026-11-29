@@ -1,0 +1,72 @@
+name: Build Nebula Client (from ZIP)
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  # Hanya ZIP ini yang dipakai. ZIP lain di repo diabaikan.
+  ZIP_NAME: nebula-client.zip
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: |
+          ZIP="$(find . -maxdepth 3 -type f -name "$ZIP_NAME" -not -path './.git/*' | head -n 1)"
+          if [ -z "$ZIP" ]; then
+            echo "::error::$ZIP_NAME tidak ditemukan di repo"
+            exit 1
+          fi
+          echo "Memakai: $ZIP"
+          rm -rf _build && mkdir _build
+          unzip -q "$ZIP" -d _build
+          # Proyek ada di _build/nebula-client (atau langsung di _build)
+          if [ -f _build/nebula-client/build.gradle ]; then
+            echo "PROJECT_DIR=_build/nebula-client" >> "$GITHUB_ENV"
+          elif [ -f _build/build.gradle ]; then
+            echo "PROJECT_DIR=_build" >> "$GITHUB_ENV"
+          else
+            echo "::error::build.gradle tidak ditemukan di dalam ZIP"
+            exit 1
+          fi
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.14.3
+
+      - name: Ensure Gradle Wrapper
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            gradle wrapper --gradle-version 8.14.3
+          fi
+          chmod +x gradlew
+
+      - name: Download fonts (best effort, OFL)
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: python3 scripts/fetch_fonts.py
+        continue-on-error: true
+
+      - name: Build with Gradle Wrapper
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: ./gradlew build --stacktrace
+
+      - name: Upload JAR artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nebula-client-jar
+          path: ${{ env.PROJECT_DIR }}/build/libs/*.jar
+          if-no-files-found: error
