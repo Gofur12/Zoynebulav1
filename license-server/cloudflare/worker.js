@@ -44,7 +44,7 @@ async function handle(req,env){
   if(!isAdmin(req,env))return reply({ok:false,error:"Unauthorized"},401);
   if(p==="/admin/api/keys"&&req.method==="POST"){
    const b=await body(req),days=Number(b.days),count=Number(b.count||1);
-   if(![7,30].includes(days)||!Number.isInteger(count)||count<1||count>100)return reply({ok:false,error:"Durasi harus 7/30 hari dan jumlah 1-100."},400);
+   if(![1,2,7,30].includes(days)||!Number.isInteger(count)||count<1||count>100)return reply({ok:false,error:"Durasi harus 1, 2, 7, atau 30 hari dan jumlah 1-100."},400);
    const keys=[];
    for(let i=0;i<count;i++){let key,kh;do{key=makeKey();kh=await sha(key)}while(await env.DB.prepare("SELECT id FROM licenses WHERE key_hash=?").bind(kh).first());
     const id=crypto.randomUUID(),now=Date.now();await env.DB.prepare("INSERT INTO licenses(id,key_hash,duration_days,created_at,status) VALUES(?,?,?,?,'UNUSED')").bind(id,kh,days,now).run();keys.push({key,id,durationDays:days,createdAt:now,status:"UNUSED"});
