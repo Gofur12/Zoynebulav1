@@ -68,6 +68,31 @@ jobs:
               env.write(f"SOURCE_DIR={source}\n")
           PY
 
+      - name: Repair malformed search-result string in selected source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          source = Path(os.environ["SOURCE_DIR"])
+          java_file = source / "src/main/java/com/zoynebula/client/ui/ZoyNebulaScreen.java"
+          text = java_file.read_text(encoding="utf-8")
+          broken = 'g.drawString(this.font, "Search Results for "" + searchQuery + """, px + 10, py + 10, secondary);'
+          fixed = 'g.drawString(this.font, "Search Results for \\"" + searchQuery + "\\"", px + 10, py + 10, secondary);'
+
+          count = text.count(broken)
+          if count != 1:
+              raise SystemExit(f"Expected exactly one malformed search-result line; found {count}. Refusing an unsafe patch.")
+
+          java_file.write_text(text.replace(broken, fixed), encoding="utf-8")
+          print("Patched Java search-result label:")
+          for line in java_file.read_text(encoding="utf-8").splitlines():
+              if "Search Results for" in line:
+                  print(line)
+          PY
+
       - name: Set up Java 21
         uses: actions/setup-java@v5
         with:
