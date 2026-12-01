@@ -25,11 +25,11 @@ async function handle(req,env){
   const dh=await sha(device);
   if(r.device_hash&&r.device_hash!==dh)return reply({ok:false,error:"License key sudah terikat ke instalasi lain."},409);
   let row=r;
-  if(!r.activated_at){const now=Date.now(),exp=now+r.duration_days*DAY,lid=crypto.randomUUID(),tag=dh.slice(0,12).toUpperCase();
+  if(!r.activated_at){const now=Date.now(),exp=r.duration_days===0?null:now+r.duration_days*DAY,lid=crypto.randomUUID(),tag=dh.slice(0,12).toUpperCase();
    await env.DB.prepare("UPDATE licenses SET device_hash=?,device_tag=?,activated_at=?,expires_at=?,status='ACTIVE',license_id=? WHERE id=?").bind(dh,tag,now,exp,lid,r.id).run();
    row={...r,device_hash:dh,device_tag:tag,activated_at:now,expires_at:exp,status:"ACTIVE",license_id:lid};
   }
-  if(Date.now()>=row.expires_at){await env.DB.prepare("UPDATE licenses SET status='EXPIRED' WHERE id=?").bind(row.id).run();return reply({ok:false,status:"EXPIRED",error:"Masa berlaku lisensi sudah habis."},403)}
+  if(row.expires_at!==null&&row.expires_at!==undefined&&Date.now()>=row.expires_at){await env.DB.prepare("UPDATE licenses SET status='EXPIRED' WHERE id=?").bind(row.id).run();return reply({ok:false,status:"EXPIRED",error:"Masa berlaku lisensi sudah habis."},403)}
   return reply({ok:true,licenseId:row.license_id,expiresAt:row.expires_at,status:row.status});
  }
  if(p==="/api/validate"&&req.method==="POST"){
@@ -37,14 +37,14 @@ async function handle(req,env){
   const r=await env.DB.prepare("SELECT * FROM licenses WHERE license_id=?").bind(id).first();
   if(!r||!r.device_hash||r.device_hash!==await sha(device))return reply({ok:false,status:"INVALID",error:"Lisensi tidak cocok dengan instalasi ini."},403);
   if(r.status==="REVOKED")return reply({ok:false,status:"REVOKED",error:"Lisensi telah dicabut oleh admin."},403);
-  if(Date.now()>=r.expires_at){await env.DB.prepare("UPDATE licenses SET status='EXPIRED' WHERE id=?").bind(r.id).run();return reply({ok:false,status:"EXPIRED",error:"Masa berlaku lisensi sudah habis."},403)}
+  if(r.expires_at!==null&&r.expires_at!==undefined&&Date.now()>=r.expires_at){await env.DB.prepare("UPDATE licenses SET status='EXPIRED' WHERE id=?").bind(r.id).run();return reply({ok:false,status:"EXPIRED",error:"Masa berlaku lisensi sudah habis."},403)}
   return reply({ok:true,status:"ACTIVE",expiresAt:r.expires_at});
  }
  if(p.startsWith("/admin/api/")){
   if(!isAdmin(req,env))return reply({ok:false,error:"Unauthorized"},401);
   if(p==="/admin/api/keys"&&req.method==="POST"){
    const b=await body(req),days=Number(b.days),count=Number(b.count||1);
-   if(![1,2,7,30,365].includes(days)||!Number.isInteger(count)||count<1||count>100)return reply({ok:false,error:"Durasi harus 1, 2, 7, 30, atau 365 hari dan jumlah 1-100."},400);
+   if(![0,1,2,7,30,365].includes(days)||!Number.isInteger(count)||count<1||count>100)return reply({ok:false,error:"Durasi harus Lifetime, 1, 2, 7, 30, atau 365 hari dan jumlah 1-100."},400);
    const keys=[];
    for(let i=0;i<count;i++){let key,kh;do{key=makeKey();kh=await sha(key)}while(await env.DB.prepare("SELECT id FROM licenses WHERE key_hash=?").bind(kh).first());
     const id=crypto.randomUUID(),now=Date.now();await env.DB.prepare("INSERT INTO licenses(id,key_hash,duration_days,created_at,status) VALUES(?,?,?,?,'UNUSED')").bind(id,kh,days,now).run();keys.push({key,id,durationDays:days,createdAt:now,status:"UNUSED"});
