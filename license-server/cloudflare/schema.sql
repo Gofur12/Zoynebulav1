@@ -1,7 +1,7 @@
 CREATE TABLE IF NOT EXISTS licenses (
   id TEXT PRIMARY KEY,
   key_hash TEXT NOT NULL UNIQUE,
-  duration_days INTEGER NOT NULL CHECK(duration_days IN (1,2,7,30,365)),
+  duration_days INTEGER NOT NULL CHECK(duration_days IN (0,1,2,7,30,365)),
   created_at INTEGER NOT NULL,
   activated_at INTEGER,
   expires_at INTEGER,
