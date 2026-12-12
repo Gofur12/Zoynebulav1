@@ -39,6 +39,7 @@ async function handle(req,env){
   const r=await env.DB.prepare("SELECT * FROM licenses WHERE license_id=?").bind(id).first();
   if(!r||!r.device_hash||r.device_hash!==await sha(device))return reply({ok:false,status:"INVALID",error:"Lisensi tidak cocok dengan instalasi ini."},403);
   if(r.status==="REVOKED")return reply({ok:false,status:"REVOKED",error:"Lisensi telah dicabut oleh admin."},403);
+  if(r.status!=="ACTIVE")return reply({ok:false,status:"INVALID",error:"Status lisensi tidak aktif."},403);
   if(r.expires_at!==null&&r.expires_at!==undefined&&Date.now()>=r.expires_at){await env.DB.prepare("UPDATE licenses SET status='EXPIRED' WHERE id=?").bind(r.id).run();return reply({ok:false,status:"EXPIRED",error:"Masa berlaku lisensi sudah habis."},403)}
   return reply({ok:true,status:"ACTIVE",licenseId:r.license_id,expiresAt:r.expires_at,deviceTag:r.device_tag||null});
  }
@@ -54,7 +55,14 @@ async function handle(req,env){
    return reply({ok:true,keys},201);
   }
   if(p==="/admin/api/keys"&&req.method==="GET"){
-   const {results=[]}=await env.DB.prepare("SELECT * FROM licenses ORDER BY created_at DESC LIMIT 500").all();return reply({ok:true,keys:results.map(publicRow)});
+   const offset=Math.max(0,Math.floor(Number(url.searchParams.get("offset")||0)));
+   if(!Number.isSafeInteger(offset))return reply({ok:false,error:"Offset tidak valid."},400);
+   const [{results=[]},count]=await Promise.all([
+    env.DB.prepare("SELECT * FROM licenses ORDER BY created_at DESC,id DESC LIMIT 500 OFFSET ?").bind(offset).all(),
+    env.DB.prepare("SELECT COUNT(*) AS total FROM licenses").first()
+   ]);
+   const total=Number(count?.total||0);
+   return reply({ok:true,keys:results.map(publicRow),total,offset,hasMore:offset+results.length<total});
   }
   if(p==="/admin/api/revoke"&&req.method==="POST"){
    const b=await body(req),id=String(b.id||"");const r=await env.DB.prepare("SELECT id FROM licenses WHERE id=?").bind(id).first();if(!r)return reply({ok:false,error:"Lisensi tidak ditemukan."},404);
