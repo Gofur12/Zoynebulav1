@@ -11,7 +11,7 @@ async function sha(s){const b=await crypto.subtle.digest("SHA-256",new TextEncod
 function isAdmin(req,env){const h=req.headers.get("Authorization")||"";return h.startsWith("Bearer ")&&constantEqual(h.slice(7),env.ADMIN_TOKEN||"")}
 function constantEqual(a,b){if(!a||!b||a.length!==b.length)return false;let n=0;for(let i=0;i<a.length;i++)n|=a.charCodeAt(i)^b.charCodeAt(i);return n===0}
 function makeKey(){const chars="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";const bytes=crypto.getRandomValues(new Uint8Array(16));let s=[];for(let g=0;g<4;g++){let p="";for(let i=0;i<4;i++)p+=chars[bytes[g*4+i]%chars.length];s.push(p)}return "ZN-"+s.join("-")}
-function publicRow(r){return{id:r.id,durationDays:r.duration_days,createdAt:r.created_at,activatedAt:r.activated_at,expiresAt:r.expires_at,status:r.status,deviceTag:r.device_tag||null}}
+function publicRow(r){return{id:r.id,licenseId:r.license_id||null,durationDays:r.duration_days,createdAt:r.created_at,activatedAt:r.activated_at,expiresAt:r.expires_at,status:r.status,deviceTag:r.device_tag||null}}
 async function handle(req,env){
  const url=new URL(req.url),p=url.pathname;
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
@@ -23,13 +23,15 @@ async function handle(req,env){
   if(!r)return reply({ok:false,error:"License key tidak ditemukan."},404);
   if(r.status==="REVOKED")return reply({ok:false,error:"License key sudah dicabut."},403);
   const dh=await sha(device);
-  if(r.device_hash&&r.device_hash!==dh)return reply({ok:false,error:"License key sudah terikat ke instalasi lain."},409);
-  let row=r;
-  if(!r.activated_at){const now=Date.now(),exp=r.duration_days===0?null:now+r.duration_days*DAY,lid=crypto.randomUUID(),tag=dh.slice(0,12).toUpperCase();
-   await env.DB.prepare("UPDATE licenses SET device_hash=?,device_tag=?,activated_at=?,expires_at=?,status='ACTIVE',license_id=? WHERE id=?").bind(dh,tag,now,exp,lid,r.id).run();
-   row={...r,device_hash:dh,device_tag:tag,activated_at:now,expires_at:exp,status:"ACTIVE",license_id:lid};
-  }
+  // Atomic compare-and-set: two devices cannot claim the same unused key.
+  const now=Date.now(),exp=r.duration_days===0?null:now+r.duration_days*DAY;
+  const proposedLicenseId=crypto.randomUUID(),tag=dh.slice(0,12).toUpperCase();
+  await env.DB.prepare("UPDATE licenses SET device_hash=COALESCE(device_hash,?),device_tag=COALESCE(device_tag,?),activated_at=COALESCE(activated_at,?),expires_at=CASE WHEN activated_at IS NULL THEN ? ELSE expires_at END,status=CASE WHEN status='UNUSED' THEN 'ACTIVE' ELSE status END,license_id=COALESCE(license_id,?) WHERE id=? AND (device_hash IS NULL OR device_hash=?)").bind(dh,tag,now,exp,proposedLicenseId,r.id,dh).run();
+  const row=await env.DB.prepare("SELECT * FROM licenses WHERE id=?").bind(r.id).first();
+  if(!row||!row.device_hash||row.device_hash!==dh)return reply({ok:false,status:"DEVICE_MISMATCH",error:"License key sudah terikat ke instalasi lain."},409);
+  if(row.status==="REVOKED")return reply({ok:false,status:"REVOKED",error:"License key sudah dicabut."},403);
   if(row.expires_at!==null&&row.expires_at!==undefined&&Date.now()>=row.expires_at){await env.DB.prepare("UPDATE licenses SET status='EXPIRED' WHERE id=?").bind(row.id).run();return reply({ok:false,status:"EXPIRED",error:"Masa berlaku lisensi sudah habis."},403)}
+  if(row.status!=="ACTIVE"||!row.license_id)return reply({ok:false,status:"INVALID",error:"Status lisensi tidak valid."},403);
   return reply({ok:true,licenseId:row.license_id,expiresAt:row.expires_at,status:row.status});
  }
  if(p==="/api/validate"&&req.method==="POST"){
@@ -38,7 +40,7 @@ async function handle(req,env){
   if(!r||!r.device_hash||r.device_hash!==await sha(device))return reply({ok:false,status:"INVALID",error:"Lisensi tidak cocok dengan instalasi ini."},403);
   if(r.status==="REVOKED")return reply({ok:false,status:"REVOKED",error:"Lisensi telah dicabut oleh admin."},403);
   if(r.expires_at!==null&&r.expires_at!==undefined&&Date.now()>=r.expires_at){await env.DB.prepare("UPDATE licenses SET status='EXPIRED' WHERE id=?").bind(r.id).run();return reply({ok:false,status:"EXPIRED",error:"Masa berlaku lisensi sudah habis."},403)}
-  return reply({ok:true,status:"ACTIVE",expiresAt:r.expires_at});
+  return reply({ok:true,status:"ACTIVE",licenseId:r.license_id,expiresAt:r.expires_at,deviceTag:r.device_tag||null});
  }
  if(p.startsWith("/admin/api/")){
   if(!isAdmin(req,env))return reply({ok:false,error:"Unauthorized"},401);
